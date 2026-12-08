@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inertia Meter</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <strong>Inertia Meter</strong
+        ><span class="subtitle"
+          >Bifilar pendulum · vertical moment of inertia</span
+        >
+      </div>
+    </header>
+    <div class="app-toolbar">
+      <nav aria-label="Main">
+        <a href="#calibration">Calibration</a
+        ><a href="#parameters">Parameters</a>
+        <a href="#measure">Measure</a>
+        <a href="#results">Results</a><a href="#device">WiFi / device</a>
+        <a href="#how">How it works</a>
+      </nav>
+      <div id="statusBar" aria-label="Instrument status">
+        <span id="connection" role="status">Connecting…</span>
+        <span id="battery" role="status">Battery —</span>
+        <span id="calibrationValidity" role="status"
+          >Calibration: device status unavailable</span
+        >
+        <span id="calibrationProgress" role="status" aria-live="polite" hidden
+          >No calibration running.</span
+        >
+      </div>
+    </div>
+    <main>
+      <div id="notice" role="status" aria-live="polite">
+        Acquisitions stay in this tab’s RAM. Export before reloading or closing.
+      </div>
+      <section id="calibration">
+        <h2>Calibration</h2>
+        <h3>Live sensor values</h3>
+        <table class="sensor-values">
+          <caption>
+            Sensor axes · saved calibration applied when available
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Sensor</th>
+              <th scope="col">X</th>
+              <th scope="col">Y</th>
+              <th scope="col">Z</th>
+              <th scope="col">Vertical</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Gyro (rad/s)</th>
+              <td id="gyroX">—</td>
+              <td id="gyroY">—</td>
+              <td id="gyroZ">—</td>
+              <td id="gyroVertical">—</td>
+            </tr>
+            <tr>
+              <th scope="row">Accel (m/s²)</th>
+              <td id="accelX">—</td>
+              <td id="accelY">—</td>
+              <td id="accelZ">—</td>
+              <td id="accelVertical">—</td>
+            </tr>
+          </tbody>
+        </table>
+        <p id="imuReadingWarning" class="warning" role="status" hidden></p>
+        <div class="row">
+          <button data-cal="quick">Quick gyro / gravity</button
+          ><button data-cal="six_face">Six faces</button
+          ><button data-cal="vertical">Calibrate vertical axis</button
+          ><button id="cancelCalibration" disabled>Cancel calibration</button>
+        </div>
+        <p id="calibrationError" class="warning" role="alert" hidden></p>
+        <div id="calibrationFeedback" data-state="idle">
+          <p id="calibrationDetail" class="hint"></p>
+          <progress
+            id="calProgress"
+            aria-label="Calibration progress"
+            max="1"
+            value="0"
+            hidden
+          ></progress>
+          <button id="captureFace" hidden>Capture face</button>
+        </div>
+
+        <details id="calibrationInstructions">
+          <summary>Calibration instructions</summary>
+          <p>
+            Quick: leave the instrument completely still on a stable surface for
+            3 s. Six faces: orient the indicated
+            <strong>sensor axis</strong> upwards; capture each face for 3 s.
+            This calibrates accelerometer offsets/scales and gyro bias, not gyro
+            scale.
+          </p>
+          <p>
+            Vertical axis: leave the instrument on the suspended object. Small
+            oscillations are expected and averaged over 5 s, with no automatic
+            extension. Avoid touching it or creating large sideways swings. Redo
+            after any mounting change. A six-face calibration invalidates the
+            old vertical.
+          </p>
+          <p class="hint">
+            Movement rejects gyro and six-face captures. Small movements are
+            accepted for vertical calibration. No existing calibration is
+            replaced before successful completion. Total calibration deadline:
+            120 s.
+          </p>
+        </details>
+      </section>
+      <section id="parameters">
+        <h2>Parameters</h2>
+        <form id="solveForm" novalidate>
+          <div class="grid">
+            <label
+              >Total oscillating mass m (kg)<input
+                id="massKg"
+                type="number"
+                min="0.000001"
+                step="any"
+                required /></label
+            ><label
+              >Total wire separation d (cm)<input
+                id="separationCm"
+                type="number"
+                min="0.0001"
+                step="any"
+                required /></label
+            ><label
+              >Wire length L (cm)<input
+                id="lengthCm"
+                type="number"
+                min="0.0001"
+                step="any"
+                required /></label
+            ><label>Signal solver<select id="solver"></select></label>
+          </div>
+          <details>
+            <summary>Uncertainties / advanced parameters</summary>
+            <p>
+              Independent standard uncertainties (1σ). The reported uncertainty
+              is modeled; mounting and sensor systematic errors are excluded.
+            </p>
+            <div class="grid">
+              <label
+                >u(m) (kg)<input
+                  id="sigmaMassKg"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value="0.010"
+                  required /></label
+              ><label
+                >u(d) (cm)<input
+                  id="sigmaSeparationCm"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value="0.5"
+                  required /></label
+              ><label
+                >u(L) (cm)<input
+                  id="sigmaLengthCm"
+                  type="number"
+                  min="0"
+                  step="any"
+                  value="1.0"
+                  required /></label
+              ><label
+                >Gravity (m/s²)<input
+                  id="gravityMps2"
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  value="9.80665"
+                  required
+              /></label>
+            </div>
+          </details>
+          <div class="row">
+            <button id="saveParameters" type="submit">Save parameters</button>
+            <span id="parameterStatus" class="hint" role="status"
+              >Not saved yet</span
+            >
+          </div>
+        </form>
+      </section>
+      <section id="measure">
+        <h1>Measure the oscillation</h1>
+
+        <div class="row">
+          <button id="start" disabled>Start acquisition</button
+          ><button id="stop" disabled>Stop</button
+          ><span id="captureState">Idle · 0 samples</span>
+        </div>
+        <div class="row tools">
+          <label
+            >Drag to
+            <select id="dragMode">
+              <option value="select">select interval</option>
+              <option value="pan">pan</option>
+            </select></label
+          ><button id="all">Entire acquisition</button
+          ><button id="resetView">Reset zoom</button
+          ><span>Scroll / pinch to zoom</span>
+        </div>
+        <canvas
+          id="plot"
+          aria-label="Angular velocity over time in rad/s; drag to select"
+          role="img"
+        ></canvas>
+        <div class="row">
+          <label
+            >Selection start (s)<input
+              id="selectionStart"
+              type="number"
+              step="0.1"
+              min="0" /></label
+          ><label
+            >Selection end (s)<input
+              id="selectionEnd"
+              type="number"
+              step="0.1"
+              min="0" /></label
+          ><button id="applySelection" hidden>Apply interval</button
+          ><span id="rangeLabel">Entire acquisition</span>
+        </div>
+        <button id="solve" type="submit" form="solveForm">
+          Fit selected signal and calculate inertia
+        </button>
+        <p id="fitError" class="warning" role="alert" hidden></p>
+        <p id="dataWarnings" class="warning" role="status"></p>
+        <div class="row">
+          <button id="exportJSON">Export JSON</button
+          ><button id="exportCSV">Export CSV</button
+          ><label class="file"
+            >Import CSV / JSON<input
+              id="import"
+              type="file"
+              accept=".csv,.json"
+          /></label>
+        </div>
+        <details id="measurementInstructions">
+          <summary>Measurement instructions</summary>
+          <p>
+            Calibrate, mount rigidly, excite a small torsional oscillation, then
+            record. Starting replaces the current acquisition in this tab.
+          </p>
+          <p class="hint">
+            After disconnect or device sleep, keep this tab open to inspect,
+            solve and export received data. No acquisitions are saved
+            automatically.
+          </p>
+        </details>
+      </section>
+      <section id="results">
+        <h2>Results</h2>
+
+        <output id="result"
+          >Enter the geometry and record or import an oscillation.</output
+        >
+        <pre id="diagnostics"></pre>
+      </section>
+      <section id="device">
+        <h2>WiFi / device</h2>
+        <p id="deviceStatus">Awaiting device…</p>
+        <form id="wifiForm">
+          <div class="grid">
+            <label
+              >WiFi SSID<input
+                id="ssid"
+                maxlength="32"
+                required
+                autocomplete="off" /></label
+            ><label
+              >WPA2 passphrase<input
+                id="password"
+                type="password"
+                minlength="8"
+                maxlength="63"
+                required
+                autocomplete="new-password"
+            /></label>
+          </div>
+          <button type="submit">Save and connect</button>
+        </form>
+        <p class="warning">
+          The default access point is open. Anyone within radio range can join
+          and operate acquisition, calibration and network controls.
+        </p>
+
+        <form id="settingsForm">
+          <div class="grid">
+            <label
+              >Sample rate (Hz)<select id="sampleRateHz">
+                <option>52</option>
+                <option selected>104</option>
+                <option>208</option>
+              </select></label
+            ><label
+              >Gyro range (± degrees/s)<select id="gyroRangeDps">
+                <option>250</option>
+                <option>500</option>
+                <option>1000</option>
+                <option>2000</option>
+              </select></label
+            >
+          </div>
+          <details>
+            <summary>Advanced battery conversion</summary>
+            <label
+              >Battery divider ratio<input
+                id="batteryDividerRatio"
+                type="number"
+                min="1"
+                max="10"
+                step="0.001"
+                value="2"
+                required
+            /></label>
+            <p class="hint">
+              Vbattery = calibrated ADC voltage × ratio. Default 2.000. Verify
+              against a voltmeter.
+            </p>
+          </details>
+          <button type="submit">Save device settings</button>
+        </form>
+        <details id="deviceInstructions">
+          <summary>Connection and device instructions</summary>
+          <p class="hint">
+            After saving, join the same network and open inertia.local or the
+            device IP. Failed STA connection sleeps after 30 s, without AP
+            fallback. To recover: WAKE, then hold CONFIG for 2 s during that
+            window.
+          </p>
+          <p class="hint">
+            WAKE held 2 s requests sleep. Release to enter sleep; WAKE wakes
+            again. Inactivity: 5 min; acquisition has at least 2 min grace.
+            Technical polling and open tabs do not count as activity.
+          </p>
+        </details>
+      </section>
+      <section id="how">
+        <h2>How it works</h2>
+        <svg
+          viewBox="0 0 640 300"
+          role="img"
+          aria-label="Bifilar suspension with two equal wires length L, separated by total distance d, center of mass on vertical axis Z"
+        >
+          <path
+            d="M90 30H550 M190 30V210 M450 30V210"
+            stroke="currentColor"
+            stroke-width="4"
+            fill="none"
+          />
+          <ellipse
+            cx="320"
+            cy="220"
+            rx="160"
+            ry="35"
+            fill="#dbefe9"
+            stroke="#176b54"
+            stroke-width="3"
+          />
+          <path
+            d="M320 10V270"
+            stroke="#176b54"
+            stroke-dasharray="7 6"
+            stroke-width="2"
+          />
+          <path
+            d="M190 65H450 M190 60V70 M450 60V70 M480 35V210"
+            stroke="currentColor"
+            fill="none"
+          />
+          <circle cx="320" cy="220" r="5" />
+          <path
+            d="M270 260Q320 290 375 259l-13 -2m13 2l-4 12"
+            stroke="#b96b26"
+            stroke-width="3"
+            fill="none"
+          />
+          <g fill="currentColor" font-size="20">
+            <text x="310" y="57">d</text>
+            <text x="490" y="135">L</text>
+            <text x="330" y="28">Z</text>
+            <text x="333" y="220">center of mass</text>
+            <text x="210" y="297">small torsional oscillation</text>
+          </g>
+        </svg>
+        <h3>A weak restoring torque</h3>
+        <p>
+          Two parallel vertical wires of equal length L support the object
+          symmetrically about its center of mass. Twisting raises it slightly;
+          gravity creates a restoring torque τ ≈ −m g d² θ / (4L). Together with
+          I<sub>z</sub> θ̈ = τ, this gives:
+        </p>
+        <p class="equation">
+          I<sub>z</sub> = m g d² / (4 L ω₀²) = m g d² T₀² / (16 π² L)
+        </p>
+        <p>
+          m is the mass of the entire oscillating assembly (kg), g = 9.80665
+          m/s², d is the <strong>total distance between the wires</strong> (m),
+          L their length (m), and I<sub>z</sub> the vertical moment of inertia
+          (kg·m²). T₀ = 2π/ω₀ is the undamped natural period.
+        </p>
+        <h3>What the IMU measures</h3>
+        <p>
+          The three-axis gyroscope measures angular velocity, not angle.
+          Calibrated acceleration averaged over several seconds gives a unit
+          vertical vector ẑ in sensor coordinates. We correct the static gyro
+          bias and project onto that fixed vertical:
+        </p>
+        <p class="equation">ω<sub>z</sub> = (gyro − bias) · ẑ</p>
+        <p>
+          This allows arbitrary rigid mounting orientations. Quick calibration
+          estimates gyro bias and a gravity reference only. Six known faces
+          estimate accelerometer offsets and gains. Neither calibrates gyro
+          scale.
+        </p>
+        <h3>Fit the damped velocity signal</h3>
+        <p class="equation">
+          ω<sub>z</sub>(t) = A exp(−λt) sin(ω<sub>d</sub>t + φ) + b<br />ω₀ =
+          √(ω<sub>d</sub>² + λ²)
+        </p>
+        <p>
+          A is velocity amplitude (rad/s), λ damping (s⁻¹), ω<sub>d</sub> damped
+          angular frequency (rad/s), φ phase (rad), b residual bias (rad/s). The
+          browser fits these parameters by nonlinear least squares over the
+          selected interval. It corrects the damped frequency to obtain ω₀
+          before calculating inertia. The fitted curve is superimposed on the
+          raw data. Use at least two complete oscillations, preferably several.
+        </p>
+        <h3>Uncertainty and limits</h3>
+        <p class="equation">
+          u(I) / I ≈ √[(u(m)/m)² + (2u(d)/d)² + (u(L)/L)² + (2u(ω₀)/ω₀)²]
+        </p>
+        <p>
+          Geometry uncertainties are independent 1σ inputs. Frequency
+          uncertainty uses the joint covariance of frequency and damping,
+          including their correlation. Unstable covariance is displayed as
+          unavailable. The estimate assumes independent residual noise; colored
+          noise and systematic errors can make it optimistic.
+        </p>
+        <p>
+          Keep angles small and the sensor rigid. Unequal or elastic wires,
+          nonvertical suspension, attachment slip, an off-axis center of mass,
+          large amplitude, sideways swing, bending and poor calibration violate
+          the model. Include the sensor and fixtures in the oscillating mass;
+          inertia includes them too. Wire separation enters squared, so measure
+          it carefully. The nominal IMU sample clock adds an unmodeled timing
+          error. Battery percentage is an indicative LiPo voltage estimate,
+          especially under load or during charging.
+        </p>
+      </section>
+    </main>
+    <footer>
+      Inertia Meter · SI data · offline processing · protocol / file format v1
+    </footer>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+# Editor / KiCad local state
+.history/
+*.bak
+# Local KiCad library tables and fabrication plugin options
+fp-lib-table
+sym-lib-table
+fabrication-toolkit-options.json
