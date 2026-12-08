@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "CricketProbe v2_1c-cache") (type "Legacy") (uri "/home/fabien/dev/boards/CricketProbe v2.1c/CricketProbe v2_1c-cache.lib") (options "") (descr "Librairie cache du projet hérité"))
+)
